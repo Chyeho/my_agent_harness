@@ -141,19 +141,19 @@ my_agent_harness/
 
 **成果清单**
 
-- [ ] `.venv` 安装依赖并记录版本
-- [ ] `.gitignore` 补齐 `.env` / `sessions` / `logs` / `__pycache__` / `.pytest_cache`
-- [ ] `agent/config.py` + `.env.example`（仅含占位值）
-- [ ] `agent/llm.py` 客户端封装（异常重试、不泄露 key）
-- [ ] `agent/protocol.py` 输出协议与解析器（提取 + 校验 + 失败分类）
-- [ ] `agent/tools/base.py` 注册机制（name/description/schema/handler + `to_prompt()`）
-- [ ] `calculator` 工具（AST 安全计算，禁止 eval）
-- [ ] `search` 工具（mock）
-- [ ] `weather` 工具（mock）
-- [ ] `todo` 工具（add/list/complete/delete，第一阶段内存版）
-- [ ] `agent/runtime.py` 主循环（含 N 轮上限、解析重试与兜底）
-- [ ] `main.py` 可交互 REPL，跑通工具调用链路
-- [ ] git commit：`feat: 实现核心 runtime 与工具注册`
+- [x] `.venv` 安装依赖并记录版本（openai 3.73.0 / python-dotenv 1.2.4 / pytest 9.2.0）
+- [x] `.gitignore` 补齐 `.env` / `sessions` / `logs` / `__pycache__` / `.pytest_cache`
+- [x] `agent/config.py` + `.env.example`（仅含占位值）
+- [x] `agent/llm.py` 客户端封装（异常重试、不泄露 key）
+- [x] `agent/protocol.py` 输出协议与解析器（提取 + 校验 + 失败分类）
+- [x] `agent/tools/base.py` 注册机制（name/description/schema/handler + `to_prompt()`）
+- [x] `calculator` 工具（AST 安全计算，禁止 eval）
+- [x] `search` 工具（mock）
+- [x] `weather` 工具（mock）
+- [x] `todo` 工具（add/list/complete/delete，第一阶段内存版）
+- [x] `agent/runtime.py` 主循环（含 N 轮上限、解析重试与兜底）
+- [x] `main.py` 可交互 REPL，跑通工具调用链路
+- [x] git commit：`feat: 实现核心 runtime 与工具注册`
 
 ### 阶段二：Session 隔离 + Context 压缩 + Todo 状态与追问
 

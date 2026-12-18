@@ -1,7 +1,19 @@
 [project]
 name = "my-agent-harness"
 version = "0.1.0"
-description = "Add your description here"
+description = "Minimal agent harness without any agent framework"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "openai>=1.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
