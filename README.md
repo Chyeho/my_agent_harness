@@ -1,5 +1,8 @@
 # my-agent-harness
 
+> - AI Prompt位于docs/AI_Prompt.md中
+> - 问题解决记录位于docs/RECORD.md中
+
 一个不依赖任何 Agent 框架（LangGraph / OpenHands / OpenClaw）的最小可用 Agent。
 仅使用 `openai`、`python-dotenv` 等基础库：工具 Schema 由代码序列化注入 system prompt，
 模型按自定义 JSON 协议返回，解析器自行实现，支持多会话隔离、context 压缩、trace 与测试。
