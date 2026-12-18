@@ -175,15 +175,15 @@ my_agent_harness/
 
 **成果清单**
 
-- [ ] `agent/session.py` 会话模型与磁盘持久化（原子写、容错读取）
-- [ ] todo 按 session 隔离（窗口 1 / 窗口 2 互不干扰）
-- [ ] REPL 支持 `--session`、`/new`、`/switch`、`/sessions`、`/history`、`/exit`
-- [ ] `agent/context.py` token 估算与 context 组装
-- [ ] context 压缩（阈值触发、保留目标/待办/最近工具结果）
-- [ ] 单轮工具调用轮次上限 + 超限友好提示
-- [ ] 纯对话追问可用
-- [ ] 带工具追问可用（复用上轮工具上下文）
-- [ ] git commit：`feat: 实现 session 隔离与 context 压缩`
+- [x] `agent/session.py` 会话模型与磁盘持久化（原子写、容错读取）
+- [x] todo 按 session 隔离（窗口 1 / 窗口 2 互不干扰）
+- [x] REPL 支持 `--session`、`/new`、`/switch`、`/sessions`、`/history`、`/exit`
+- [x] `agent/context.py` token 估算与 context 组装
+- [x] context 压缩（阈值触发、保留目标/待办/最近工具结果）
+- [x] 单轮工具调用轮次上限 + 超限友好提示
+- [x] 纯对话追问可用
+- [x] 带工具追问可用（复用上轮工具上下文）
+- [x] git commit：`feat: 实现 session 隔离与 context 压缩`
 
 ### 阶段三：Trace 日志 + 测试用例 + README/设计说明
 

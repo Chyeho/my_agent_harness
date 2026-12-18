@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import Settings
-from .context import build_messages
+from .context import build_messages, compress_session
 from .llm import ChatModel, LLMError
 from .protocol import (
     ModelOutput,
@@ -116,5 +116,11 @@ class AgentRuntime:
         raise _ParseGiveUp(reply, reason)
 
     def _compose(self, session: Session) -> list[dict]:
-        system_prompt = build_system_prompt(self._registry.to_prompt(), todo_text=session.todos.render())
+        # 每轮决策前检查是否需要压缩，压缩结果写回会话并在本轮生效
+        compress_session(session, self._settings)
+        system_prompt = build_system_prompt(
+            self._registry.to_prompt(),
+            memory_text=session.summary,
+            todo_text=session.todos.render(),
+        )
         return build_messages(session, system_prompt)

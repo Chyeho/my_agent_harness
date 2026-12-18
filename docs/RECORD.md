@@ -76,19 +76,50 @@
 
 ### Session 模型与持久化
 
+- `Session` 增加 `to_dict()` / `from_dict()`，落盘字段：id、created_at、updated_at、turn_id、summary、messages、todos。
+- `SessionStore`：每个会话一个 `sessions/<id>.json`，写入走「临时文件 + `os.replace`」保证原子性；`list_ids()` 按修改时间倒序。
+- 会话 id 用正则 `^[A-Za-z0-9_-]{1,64}$` 校验，防止路径穿越。
+- 问题：手工改坏 JSON 会让 REPL 直接崩。解决：`load_or_create()` 捕获解析异常，把坏文件重命名为 `<id>.json.corrupt-<时间戳>` 备份后新建会话，并向用户提示。
+- 问题：保存失败（磁盘满/权限）不应中断对话。解决：入口统一走 `_save()`，只打印警告。
+
 ### 多窗口隔离
+
+- 隔离靠「一个窗口 = 一个 Session 实例 + 一个独立 JSON 文件」，`ToolContext.todos` 直接指向当前会话的 `TodoStore`，工具无法跨会话读写。
+- 验证：窗口 1 记「出门带伞」、窗口 2 记「周五交周报」，两边待办 id 都从 1 开始且互不可见；重新加载后状态一致。
 
 ### REPL 会话命令
 
+- 新增 `/new [id]`、`/switch <id>`、`/sessions`、`/history [n]`，与 `--session <id>` 配合使用；`/exit` `/quit` 退出。
+- 切换或新建会话前先保存当前会话，避免上下文丢失；每轮对话结束也自动保存。
+- `/history` 展示轮次、摘要、当前待办与最近若干条记录（默认 10 条）。
+
 ### token 估算
+
+- 采用启发式：中文字符按 1 字 1 token，其余字符按 4 字符 1 token，每条消息额外加 4 token 开销。不引入 tokenizer 依赖，满足「估算」定位。
 
 ### context 压缩
 
+- 触发条件：消息数 > `max_messages`（默认 40）或估算 token > `token_budget`（默认 6000）。
+- 压缩方式：较早消息按 `kind` 折叠成规则摘要（用户目标、助手结论、工具调用及结果），写入 `session.summary`（上限 2000 字符，超出保留最新部分）；仅保留最近 `recent_messages`（默认 12）条原文。
+- 问题：最初直接按固定条数切窗口，可能把窗口切到「工具结果」或「工具调用」上，甚至丢掉本轮用户输入。解决：窗口起点向前扩展，直到遇到 `kind == "user"` 的消息，保证每轮目标与工具上下文成对出现。
+- 待办不参与压缩：每轮由 system prompt 结构化注入；用户目标通过摘要中的「用户：…」条目保留；最近工具结果通过 recent 窗口保留。
+- 验证：40 条消息按 `max_messages=10` 压缩为 4 条，摘要中仍能查到最早的目标 A0，窗口首条为 user；纯 token 触发时 2460 → 820 token。
+
 ### 最大轮次限制
+
+- `max_tool_rounds`（默认 5）限制单轮用户输入内的工具调用次数，超限返回友好提示并写入会话（`stop_reason="limit"`）。
+- 验证：`max_tool_rounds=1` 时模型第二次请求工具被拦下，返回提示，消息序列为 user → action → tool_result → limit。
 
 ### 追问支持
 
+- 纯对话追问：历史消息直接进入 context，模型可引用上一轮结论。
+- 带工具追问：上一轮工具调用与结果留在 recent 窗口，system prompt 同时注入当前待办，模型可基于「上海」的天气结果回答「那北京呢」。
+- 验证：窗口 1 追问「那北京呢」，首轮请求的 context 中仍包含上海天气结果，且 system prompt 含待办「出门带伞」。
+
 ### 阶段小结
+
+阶段二完成：会话与待办按窗口隔离并持久化，REPL 支持会话命令，context 具备阈值触发的基础压缩与轮次上限，纯对话与带工具追问均验证通过。
+
 
 ## 阶段三：Trace 日志 + 测试用例 + README/设计说明
 
