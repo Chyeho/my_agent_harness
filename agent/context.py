@@ -17,7 +17,7 @@ def estimate_tokens(text: str) -> int:
     if not text:
         return 0
     cjk = sum(1 for char in text if "\u4e00" <= char <= "\u9fff")
-    return cjk + max(1, (len(text) - cjk) // 4)
+    return cjk + (len(text) - cjk + 3) // 4
 
 
 def estimate_messages_tokens(messages: list[dict]) -> int:

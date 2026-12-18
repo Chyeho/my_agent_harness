@@ -204,15 +204,15 @@ my_agent_harness/
 
 **成果清单**
 
-- [ ] `agent/trace.py`（JSONL + 控制台日志 + 脱敏）
-- [ ] runtime 全链路 trace 埋点
-- [ ] `tests/` 平铺测试文件（工具 / 解析器 / runtime / session / context / trace）
-- [ ] `FakeLLMClient` 测试替身，全量测试无需真实 Key
-- [ ] `tests/README.md`（执行方式 + 文件说明 + 结果说明）
-- [ ] 根目录 `README.md`（运行方式 / 系统设计 / memory 召回与放置）
-- [ ] 全部测试通过并记录结果
-- [ ] 最终一致性核查（.gitignore、PLAN、RECORD、README）
-- [ ] git commit：`test: 补充测试与文档`
+- [x] `agent/trace.py`（JSONL + 控制台日志 + 脱敏）
+- [x] runtime 全链路 trace 埋点
+- [x] `tests/` 平铺测试文件（工具 / 解析器 / runtime / session / context / trace）
+- [x] `FakeLLMClient` 测试替身，全量测试无需真实 Key
+- [x] `tests/README.md`（执行方式 + 文件说明 + 结果说明）
+- [x] 根目录 `README.md`（运行方式 / 系统设计 / memory 召回与放置）
+- [x] 全部测试通过并记录结果（112 passed）
+- [x] 最终一致性核查（.gitignore、PLAN、RECORD、README）
+- [x] git commit：`test: 补充测试与文档`
 
 ## 3. 其他约定
 

@@ -125,10 +125,35 @@
 
 ### Trace 与脱敏
 
+- `agent/trace.py`：按会话写 `logs/trace-<id>.jsonl`，一行一个事件；控制台只回显工具调用、工具结果、压缩、解析错误等关键事件。
+- 事件类型：`turn_start`、`llm_call`（消息数 + 估算 token + 回复预览）、`parse_error`、`parse_failed`、`tool_call`、`tool_result`（耗时、ok、结果）、`tool_limit`、`context_compressed`、`turn_end`、`llm_error`。
+- 脱敏：递归处理 dict/list，`api_key` / `authorization` / `token` / `secret` 等 key 的值替换为 `***`，字符串中的 `sk-xxx` 字面量统一替换。
+- 问题：trace 属于观测手段，写盘失败（目录被占用/权限不足）不能把对话搞崩。解决：`Tracer.log` 捕获 `OSError` 后静默返回。
+- 问题：切会话后 trace 仍写旧文件。解决：REPL 检测到 session id 变化时重建 `Tracer`。
+- 隐私：不落盘完整 prompt，只记录消息数与估算 token，回复只存前 300 字符。
+
 ### 测试替身与测试用例
+
+- `tests/conftest.py` 提供 `FakeLLM`（按脚本返回、记录入参）、`tool_call()` / `final()` 协议构造器、临时 `SessionStore` 与测试用 `Settings`，全量测试不依赖真实 API Key。
+- 测试文件平铺：`test_calculator.py`、`test_search_weather.py`、`test_protocol.py`、`test_registry.py`、`test_runtime.py`、`test_session.py`、`test_context.py`、`test_trace.py`、`test_main_repl.py`。
+- 问题：直接执行 `pytest` 时项目根目录不在 `sys.path`，`import agent` 失败。解决：`conftest.py` 在导入业务模块前把项目根插入 `sys.path`。
+- 问题：压缩测试中只保留 1 条消息时，窗口全是「工具动作/工具结果」，早期实现会把整轮消息清空。解决：`compress_session` 将窗口向前扩展到最近的用户消息，若扩展后没有可折叠消息则返回 `False`，不做破坏性压缩。
 
 ### 测试执行结果
 
+- 首轮：`111 passed, 1 failed`。失败项：`test_estimate_tokens` 断言 `"你好世界"` 应为 4 token，实际 5。
+- 原因：估算公式对「纯中文」也补了 1 个 token（`max(1, other // 4)`）。
+- 修复：改为 `cjk + ceil(other / 4)`，即 `cjk + (len - cjk + 3) // 4`。
+- 复跑：`112 passed in 1.57s`，覆盖工具安全、协议解析、异常回灌、轮次上限、多会话隔离、压缩、trace 脱敏等场景。
+
 ### 文档与收尾核查
 
+- 根目录 [README.md](../README.md)：运行方式、REPL 命令、系统设计、异常处理表、memory 的召回时机与放置方式、压缩策略。
+- [tests/README.md](../tests/README.md)：执行命令、各测试文件职责、测试结果与覆盖的异常/隔离场景。
+- `.gitignore` 核查：包含 `.env`、`.venv`、`sessions/`、`logs/`、`__pycache__/`、`.pytest_cache/`。
+- `docs/PLAN.md` 三个阶段成果清单已全部勾选；`pyproject.toml` 依赖与 `pytest` 配置与现状一致。
+
 ### 阶段小结
+
+阶段三完成：trace 全链路埋点与脱敏、9 个平铺测试文件（112 条用例）全部通过，README 与测试文档补齐，三阶段成果清单全部勾选。
+

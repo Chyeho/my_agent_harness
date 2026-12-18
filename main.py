@@ -11,6 +11,7 @@ from agent.llm import OpenAIClient
 from agent.runtime import AgentRuntime
 from agent.session import Session, SessionError, SessionStore
 from agent.tools.base import build_default_registry
+from agent.trace import Tracer
 
 EXIT_COMMANDS = {"/exit", "/quit"}
 HISTORY_DEFAULT_ITEMS = 10
@@ -134,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"提示：{warning}")
 
     runtime = AgentRuntime(settings, OpenAIClient(settings), build_default_registry())
+    runtime.tracer = Tracer(session.id)
     print(f"会话：{session.id}")
     print(COMMAND_HINT)
 
@@ -149,10 +151,15 @@ def main(argv: list[str] | None = None) -> int:
         if line in EXIT_COMMANDS:
             break
         if line.startswith("/"):
+            previous_id = session.id
             try:
                 session = _handle_command(line, session, store)
             except SessionError as exc:
                 print(f"提示：{exc}")
+            else:
+                if session.id != previous_id:
+                    # trace 按会话分文件，切会话后同步切换
+                    runtime.tracer = Tracer(session.id)
             continue
 
         result = runtime.run_turn(session, line)
