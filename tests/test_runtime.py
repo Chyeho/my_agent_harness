@@ -148,6 +148,23 @@ def test_compression_runs_inside_runtime(settings, tmp_path):
     assert "context_compressed" in events
 
 
+def test_compose_counts_system_prompt_tokens(settings, monkeypatch):
+    """压缩判断必须把 system prompt 的 token 一起计入预算。"""
+    import agent.runtime as runtime_module
+
+    recorded = {}
+
+    def fake_compress(session, settings_, extra_tokens=0):
+        recorded["extra_tokens"] = extra_tokens
+        return False
+
+    monkeypatch.setattr(runtime_module, "compress_session", fake_compress)
+    runtime, _ = make_runtime(settings, [final("好")])
+    runtime.run_turn(Session(id="prompt"), "你好")
+
+    assert recorded["extra_tokens"] > 0
+
+
 def test_trace_records_tool_events(settings, tmp_path):
     tracer = Tracer("trace1", log_dir=tmp_path, echo=False)
     runtime, _ = make_runtime(settings, [tool_call("weather", city="上海"), final("好")], tracer)

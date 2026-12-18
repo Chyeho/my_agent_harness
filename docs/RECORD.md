@@ -157,3 +157,38 @@
 
 阶段三完成：trace 全链路埋点与脱敏、9 个平铺测试文件（112 条用例）全部通过，README 与测试文档补齐，三阶段成果清单全部勾选。
 
+## 修订记录（第二轮反馈）
+
+### 问题一：摘要按字符硬截断，早期目标丢失且句子被切断
+
+- 现象：`context.py` 的 `_merge_summary` 直接 `"\n".join(parts)[-SUMMARY_MAX_CHARS:]`，裸切字符串；新摘要总会把旧摘要开头挤掉，200 轮后首条目标消失，切口还可能落在句子中间。
+- 方案：
+  - 摘要改为三段结构 `【用户目标】/【关键结论】/【完成记录】`，每段上限 600 字符，总长上限 2000。
+  - 新增 `_classify_message`：`kind=user` → 用户目标；`kind=final/fallback/limit` → 关键结论；`kind=action/tool_result` → 完成记录；未知 kind 归入完成记录，规则写在函数注释里。
+  - 用户目标段保留「首条目标 + 最近 5 条」（`RECENT_USER_GOALS = 5`），首条永不被挤掉。
+  - 合并改为解析旧摘要 → 追加新条目 → 按段渲染；超限时 `splitlines()` 整行从最早丢弃，不切半行。
+  - `_truncate` 改为优先在句末标点、其次空格处截断并补 `…`，单条上限仍为 120 字符。
+  - 兼容旧格式：无分段标题的旧摘要按行前缀归类（`用户：`/`助手：`/其余），无法识别的行整体保留在完成记录段。
+- 验证：新增 200 轮压缩用例确认首条目标仍在；摘要每行以 `【` 或 `- ` 开头且长度受控；旧格式摘要迁移后三段齐全。
+
+### 问题二：压缩预算未计入 system prompt
+
+- 现象：`should_compress` 只统计 `session.messages`，工具 Schema 与协议文本占用的 token 被忽略，压缩触发偏晚。
+- 方案：`should_compress` / `compress_session` 增加 `extra_tokens` 参数；`AgentRuntime._compose` 先构建 system prompt，用 `estimate_tokens(system_prompt)` 作为 `extra_tokens` 传入，压缩后重建一次 system prompt。
+- 验证：单测覆盖 `extra_tokens` 触发压缩；runtime 用例断言 `_compose` 传入的 `extra_tokens > 0`。
+
+### 问题三：依赖安装与运行命令过于限定环境
+
+- 现象：README 与 tests/README 只给出 `.venv\Scripts\python.exe` 或 `uv` 的写法，缺少通用路径。
+- 方案：
+  - 新增 `requirements.txt`（运行依赖 + 测试依赖），与 `pyproject.toml` 保持一致。
+  - README 新增「（可选）创建并激活虚拟环境」小节，给出 `python -m venv` 与激活命令（Windows / macOS / Linux）。
+  - 依赖安装同时给出 `python -m pip install -r requirements.txt`、`python -m pip install -e ".[dev]"`、`uv pip install -r requirements.txt` 三种方式。
+  - 其余命令统一改为 `python main.py`、`python -m pytest`。
+- 验证：README 全文不再出现 `.venv\Scripts\python.exe` 形式的命令；`.gitignore` 未忽略 `requirements.txt`。
+
+### 修订验证
+
+- `python -m pytest`：121 passed（新增 9 条用例：首条目标保留、摘要整行完整、旧格式兼容、句边界截断、`extra_tokens` 预算、system prompt 计入等）。
+- 未改动三项反馈以外的功能。
+

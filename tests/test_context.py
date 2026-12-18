@@ -6,10 +6,15 @@ import json
 from dataclasses import replace
 
 from agent.context import (
+    DIGEST_ITEM_CHARS,
+    SUMMARY_MAX_CHARS,
+    _truncate,
     build_messages,
     compress_session,
     estimate_messages_tokens,
     estimate_tokens,
+    merge_into_summary,
+    parse_summary,
     should_compress,
 )
 from agent.session import Session
@@ -86,7 +91,97 @@ def test_compress_summary_is_capped(settings):
         session.append("assistant", "收到", kind="final")
 
     assert compress_session(session, replace(settings, max_messages=10, recent_messages=4)) is True
-    assert len(session.summary) <= 2000
+    assert len(session.summary) <= SUMMARY_MAX_CHARS
+
+
+def test_should_compress_counts_extra_tokens(settings):
+    session = Session(id="extra")
+    session.append("user", "中" * 10, kind="user")
+    budget = replace(settings, token_budget=100, max_messages=1000)
+
+    assert should_compress(session, budget) is False
+    assert should_compress(session, budget, extra_tokens=200) is True
+
+
+def test_truncate_prefers_sentence_boundary():
+    text = "这是第一句比较长的话，用来测试边界截断行为。" + "后续内容" * 30
+    truncated = _truncate(text, 50)
+
+    assert truncated.endswith("。…")
+    assert len(truncated) <= 51
+
+
+def test_truncate_keeps_short_text():
+    assert _truncate("短句", DIGEST_ITEM_CHARS) == "短句"
+
+
+def test_summary_lines_are_complete(settings):
+    session = Session(id="lines")
+    for index in range(30):
+        session.append("user", f"第{index}轮目标：整理需求并输出结论", kind="user")
+        session.append("assistant", f"已处理第{index}轮", kind="final")
+
+    assert compress_session(session, replace(settings, max_messages=8, recent_messages=4)) is True
+
+    for line in session.summary.splitlines():
+        assert line.startswith(("【", "- ")), line
+        assert len(line) <= DIGEST_ITEM_CHARS + 8, line
+
+    sections = parse_summary(session.summary)
+    assert sections.goals and sections.conclusions
+    # 重新渲染不应改变已完整成行的条目
+    assert parse_summary(merge_into_summary(session.summary, [])).goals == sections.goals
+
+
+def test_first_goal_survives_200_rounds(settings):
+    session = Session(id="long-term")
+    tight = replace(settings, max_messages=10, recent_messages=4)
+
+    for index in range(200):
+        session.append("user", f"第{index}轮目标：完成编号 {index} 的任务", kind="user")
+        session.append("assistant", f"第{index}轮已完成", kind="final")
+        compress_session(session, tight)
+
+    assert "【用户目标】" in session.summary
+    assert "第0轮目标" in session.summary
+    assert len(session.summary) <= SUMMARY_MAX_CHARS
+    assert session.messages[0]["kind"] == "user"
+    for line in session.summary.splitlines():
+        assert line.startswith(("【", "- ")), line
+
+
+def test_legacy_summary_is_migrated(settings):
+    session = Session(id="legacy")
+    session.summary = (
+        "- 用户：整理周报\n"
+        "- 助手：已给出周报大纲\n"
+        '- 调用工具 todo，参数 {"action": "add"}'
+    )
+    for index in range(10):
+        session.append("user", f"新目标{index}", kind="user")
+        session.append("assistant", f"新结论{index}", kind="final")
+
+    assert compress_session(session, replace(settings, max_messages=6, recent_messages=4)) is True
+
+    assert "【用户目标】" in session.summary
+    assert "整理周报" in session.summary
+    assert "【关键结论】" in session.summary
+    assert "周报大纲" in session.summary
+    assert "【完成记录】" in session.summary
+    assert "调用工具 todo" in session.summary
+
+
+def test_parse_summary_sectioned_roundtrip():
+    sections = parse_summary("【用户目标】\n- 目标A\n【关键结论】\n- 结论B\n【完成记录】\n- 调用工具 search")
+
+    assert sections.goals == ["目标A"]
+    assert sections.conclusions == ["结论B"]
+    assert sections.progress == ["调用工具 search"]
+
+
+def test_parse_summary_keeps_unknown_legacy_lines():
+    sections = parse_summary("一段没有前缀的历史摘要")
+    assert sections.progress == ["一段没有前缀的历史摘要"]
 
 
 def test_build_messages_structure(settings):

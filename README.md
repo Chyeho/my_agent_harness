@@ -6,13 +6,35 @@
 
 ## 运行方式
 
-### 1. 准备依赖
+### 1.（可选）创建并激活虚拟环境
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe "openai>=1.0" "python-dotenv>=1.0" "pytest>=8.0"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1        # Windows PowerShell
+# source .venv/bin/activate         # macOS / Linux
 ```
 
-### 2. 配置
+系统 Python 已满足依赖时可跳过本节。
+
+### 2. 准备依赖
+
+三种方式任选其一：
+
+```powershell
+# 方式一：requirements.txt（pip）
+python -m pip install -r requirements.txt
+
+# 方式二：pyproject.toml（pip，带测试依赖）
+python -m pip install -e ".[dev]"
+
+# 方式三：uv
+uv pip install -r requirements.txt
+```
+
+`pyproject.toml` 中 `dependencies` 是运行依赖，`[project.optional-dependencies].dev` 是测试依赖；
+`requirements.txt` 把两者合并列出，两种方式装的包一致。
+
+### 3. 配置
 
 复制 `.env.example` 为 `.env`，填入真实值（`.env` 已被 `.gitignore` 忽略）：
 
@@ -24,10 +46,10 @@ MODEL=gpt-4o-mini
 
 缺少任一配置时，启动会给出明确提示并退出，提示中只包含变量名，不会打印 Key。
 
-### 3. 启动 REPL
+### 4. 启动 REPL
 
 ```powershell
-.\.venv\Scripts\python.exe main.py --session window1
+python main.py --session window1
 ```
 
 REPL 命令：
@@ -42,10 +64,10 @@ REPL 命令：
 
 会话与待办持久化在 `sessions/<id>.json`，trace 位于 `logs/trace-<id>.jsonl`。
 
-### 4. 运行测试
+### 5. 运行测试
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest
+python -m pytest
 ```
 
 详见 [tests/README.md](tests/README.md)。测试使用假模型，无需真实 Key。
@@ -124,7 +146,7 @@ tests/                  平铺测试 + README
 | 信息 | 放置位置 | 说明 |
 | --- | --- | --- |
 | 角色、工具 Schema、输出协议 | system prompt 固定段 | 每轮重新生成，保证工具变更即时生效 |
-| 历史摘要（用户目标、既往结论、关键工具调用） | system prompt「历史对话摘要」 | 由压缩产生，上限 2000 字符，超长保留最新部分 |
+| 历史摘要（用户目标、关键结论、完成记录） | system prompt「历史对话摘要」 | 由压缩产生，三段结构，总长上限 2000 字符 |
 | 当前待办 | system prompt「当前待办」 | 结构化注入，不参与压缩，永远是最新状态 |
 | 最近对话 | messages（user / assistant） | 超出窗口的旧消息被折叠 |
 | 工具结果 | 以 user 角色的【工具执行结果】消息 | 仅最近窗口保留，单条超 2000 字符会截断 |
@@ -132,9 +154,16 @@ tests/                  平铺测试 + README
 
 ### 压缩策略
 
-- 触发条件：消息数 > `max_messages`（默认 40）或估算 token > `token_budget`（默认 6000）。
-- 压缩方式：把较早消息按类型折叠为规则摘要（用户目标、助手结论、工具调用与结果），写入 `session.summary`；
-  仅保留最近 `recent_messages`（默认 12）条原文。
+- 触发条件：消息数 > `max_messages`（默认 40），或「消息估算 token + system prompt 估算 token」> `token_budget`（默认 6000）。
+  把 system prompt 也算进预算，避免工具 Schema 较大时压缩触发偏晚。
+- 摘要结构：固定三段，每段独立字符上限 600，总长不超 2000：
+  - `【用户目标】`：来自用户输入，**保留首条目标 + 最近 5 条**，首个目标永不被挤掉；
+  - `【关键结论】`：来自助手的 `final` / 兜底回复；
+  - `【完成记录】`：工具调用与工具结果等过程信息。
+- 每条摘要项先按句末标点或空格边界截断到 120 字符并补 `…`，不会出现半句话；
+  超长时按 `splitlines()` 整行从最早丢弃，绝不切割半行。
+- 兼容旧格式：没有分段标题的历史摘要按行前缀归类（`用户：` → 用户目标，`助手：` → 关键结论，其余 → 完成记录），
+  无法识别的行整体保留。
 - 压缩窗口从某条用户输入开始，保证每轮目标与其工具上下文成对出现。
 - 压缩不调用 LLM，属于「基础压缩」，复杂摘要不在本项目范围内。
 

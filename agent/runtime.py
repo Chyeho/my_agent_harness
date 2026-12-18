@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 
 from .config import Settings
-from .context import build_messages, compress_session, estimate_messages_tokens
+from .context import build_messages, compress_session, estimate_messages_tokens, estimate_tokens
 from .llm import ChatModel, LLMError
 from .protocol import (
     ModelOutput,
@@ -151,20 +151,25 @@ class AgentRuntime:
         raise _ParseGiveUp(reply, reason)
 
     def _compose(self, session: Session) -> list[dict]:
-        # 每轮决策前检查是否需要压缩，压缩结果写回会话并在本轮生效
-        if compress_session(session, self._settings):
+        # system prompt 同样占用 token 预算，压缩判断需把它一起计入
+        system_prompt = self._build_system_prompt(session)
+        if compress_session(session, self._settings, extra_tokens=estimate_tokens(system_prompt)):
+            # 摘要与消息都变了，重新生成 system prompt
+            system_prompt = self._build_system_prompt(session)
             self._log(
                 "context_compressed",
                 messages=len(session.messages),
                 summary_chars=len(session.summary),
-                tokens=estimate_messages_tokens(session.messages),
+                tokens=estimate_messages_tokens(session.messages) + estimate_tokens(system_prompt),
             )
-        system_prompt = build_system_prompt(
+        return build_messages(session, system_prompt)
+
+    def _build_system_prompt(self, session: Session) -> str:
+        return build_system_prompt(
             self._registry.to_prompt(),
             memory_text=session.summary,
             todo_text=session.todos.render(),
         )
-        return build_messages(session, system_prompt)
 
     def _finish(self, session: Session, answer: str, tool_rounds: int, stop_reason: str) -> TurnResult:
         self._log("turn_end", stop_reason=stop_reason, tool_rounds=tool_rounds)
